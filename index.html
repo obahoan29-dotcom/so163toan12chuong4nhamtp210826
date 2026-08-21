@@ -119,13 +119,29 @@
             font-size: 1rem; margin-top: 8px; outline: none;
         }
 
-        /* Nút Nộp Bài */
+        /* Nút Nộp Bài & Hiệu Ứng Quay Tròn Spinner */
         .btn-submit {
             width: 100%; background: linear-gradient(135deg, #10b981, #059669); color: white;
             padding: 16px; border: none; border-radius: 12px; font-size: 1.2rem; font-weight: bold;
             cursor: pointer; box-shadow: 0 6px 20px rgba(16, 185, 129, 0.4); transition: 0.3s; margin-top: 10px;
+            display: flex; align-items: center; justify-content: center; gap: 10px;
         }
         .btn-submit:active { transform: scale(0.97); }
+        .btn-submit:disabled { cursor: not-allowed; opacity: 0.85; }
+
+        .spinner {
+            width: 22px;
+            height: 22px;
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-top: 3px solid #ffffff;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            display: inline-block;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
 
         /* Hộp Kết Quả */
         .result-box {
@@ -185,7 +201,7 @@
                     <p style="text-align: center; color: #666; font-style: italic;">Đang tải dữ liệu đề thi...</p>
                 </div>
 
-                <button type="button" class="btn-submit" onclick="submitExam()">NỘP BÀI KIỂM TRA</button>
+                <button type="button" class="btn-submit" id="btn-submit-exam" onclick="submitExam()">NỘP BÀI KIỂM TRA</button>
             </form>
 
             <div id="result-box" class="result-box"></div>
@@ -209,6 +225,7 @@
         let tabSwitchCount = 0;
         let timerInterval = null;
         let isSubmitted = false;
+        let isSubmitting = false; // Cờ khóa chống bấm lặp liên tục
 
         // HÀM XÁO TRỘN MẢNG NGẪU NHIÊN (FISHER-YATES SHUFFLE)
         function shuffleArray(array) {
@@ -529,7 +546,8 @@
 
         // CHẤM ĐIỂM VÀ GỬI BÀI THI QUA HÀM FETCH() VỀ GOOGLE APPS SCRIPT
         async function submitExam() {
-            if (isSubmitted) return;
+            // Ngăn chặn bấm lặp nếu đang gửi hoặc đã gửi thành công
+            if (isSubmitting || isSubmitted) return;
 
             let sName = document.getElementById("student-name").value.trim();
             let sClass = document.getElementById("student-class").value.trim();
@@ -539,11 +557,12 @@
                 return;
             }
 
-            // 1. Khóa nút nộp bài để tránh học sinh bấm nhiều lần
-            let btnSubmit = document.querySelector(".btn-submit");
+            // 1. Khóa cờ gửi bài và thay đổi trạng thái nút nộp ngay lập tức (hiển thị Spinner)
+            isSubmitting = true;
+            let btnSubmit = document.getElementById("btn-submit-exam");
             btnSubmit.disabled = true;
             btnSubmit.style.background = "#6b7280";
-            btnSubmit.innerText = "⏳ ĐANG LƯU KẾT QUẢ VỀ HỆ THỐNG, VUI LÒNG CHỜ...";
+            btnSubmit.innerHTML = `<span class="spinner"></span> ĐANG NỘP BÀI, VUI LÒNG CHỜ...`;
 
             if (timerInterval) clearInterval(timerInterval);
 
@@ -648,6 +667,7 @@
 
                 if (resData.result === "success") {
                     isSubmitted = true;
+                    isSubmitting = false;
                     highlightAnswers();
 
                     let resultBox = document.getElementById("result-box");
@@ -655,18 +675,19 @@
                     resultBox.innerHTML = `🎉 GỬI BÀI THÀNH CÔNG!<br>Kết quả của em: ${roundedRawScore}/${maxTotalScore} = <b>${score10Scale} điểm</b>`;
                     resultBox.scrollIntoView({ behavior: 'smooth' });
 
-                    btnSubmit.innerText = "✓ ĐÃ NỘP BÀI THÀNH CÔNG";
+                    btnSubmit.innerHTML = "✓ ĐÃ NỘP BÀI THÀNH CÔNG";
                     btnSubmit.style.background = "#10b981";
                 } else {
                     throw new Error(resData.message || "Không thể lưu dữ liệu!");
                 }
             } catch (err) {
+                // Mở lại cờ để học sinh bấm nộp lại nếu xảy ra lỗi kết nối
+                isSubmitting = false; 
                 alert("❌ LỖI GỬI BÀI: " + err.message + "\n\nKết quả chưa được ghi nhận. Vui lòng kiểm tra lại kết nối mạng và bấm nút 'THỬ NỘP BÀI LẠI'!");
                 
-                // Mở lại nút cho học sinh bấm thử nộp lại
                 btnSubmit.disabled = false;
                 btnSubmit.style.background = "#ef4444";
-                btnSubmit.innerText = "🔄 THỬ NỘP BÀI LẠI";
+                btnSubmit.innerHTML = "🔄 THỬ NỘP BÀI LẠI";
             }
         }
 
